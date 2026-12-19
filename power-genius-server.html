@@ -2,23 +2,48 @@
     RED.nodes.registerType("power-genius-server", {
         category: "config",
         defaults: {
-            host: { value: "localhost", required: true },
-            port: { value: 9008, required: true, validate: RED.validators.number() },
+            host: {
+                value: "localhost",
+                validate: function (value) {
+                    const checkbox = $("#node-config-input-autoDiscover");
+                    return (checkbox.length ? checkbox.is(":checked") : this.autoDiscover) || !!value;
+                },
+            },
+            port: {
+                value: 9008,
+                validate: function (value) {
+                    const checkbox = $("#node-config-input-autoDiscover");
+                    return (checkbox.length ? checkbox.is(":checked") : this.autoDiscover) ||
+                        (value !== "" && RED.validators.number()(value));
+                },
+            },
             autoConnect: { value: true },
+            autoDiscover: { value: false },
             pollInterval: { value: 1000, validate: RED.validators.number() },
         },
         label: function () {
+            if (this.autoDiscover) return "power genius (automatic address)";
             return "power genius at " + this.host + ":" + this.port;
+        },
+        oneditprepare: function () {
+            $("#node-config-input-autoDiscover").on("change", function () {
+                $(".power-genius-manual-address").toggle(!this.checked);
+                $("#node-config-input-host, #node-config-input-port").trigger("change");
+            }).trigger("change");
         },
     });
 </script>
 
 <script type="text/html" data-template-name="power-genius-server">
     <div class="form-row">
+        <label for="node-config-input-autoDiscover"><i class="fa fa-search"></i> Automatic address</label>
+        <input type="checkbox" id="node-config-input-autoDiscover" style="width:auto" />
+    </div>
+    <div class="form-row power-genius-manual-address">
         <label for="node-config-input-host"><i class="fa fa-bookmark"></i> Host</label>
         <input type="text" id="node-config-input-host" />
     </div>
-    <div class="form-row">
+    <div class="form-row power-genius-manual-address">
         <label for="node-config-input-port"><i class="fa fa-bookmark"></i> Port</label>
         <input type="text" id="node-config-input-port" />
     </div>
@@ -40,6 +65,11 @@ The nodes share one TCP connection to the amplifier. After connecting, the devic
 not supported yet). Commands are answered immediately, so the status is read by polling.
 
 ### Configuration
+
+: Automatic address (boolean) : Listen for Power Genius discovery broadcasts on UDP port 9008 and connect to
+the first device found, using its advertised IP address and port (9008 if omitted). Discovery runs again after a
+disconnect and may select a different device. Broadcasts must reach the Node-RED host on the local network.
+Use a manual address if discovery is unavailable or a specific device is required.
 
 : Host (string) : Power Genius host name or IP address.
 

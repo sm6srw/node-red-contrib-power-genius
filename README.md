@@ -13,7 +13,7 @@ Requires Node.js 18 or newer and Node-RED 3.1.0 or newer.
 
 ## Nodes
 
-- **power-genius-server** (config): host, port (default 9008), auto connect and status poll interval (default 1000 ms, 0 = off).
+- **power-genius-server** (config): automatic address or host and port (default 9008), auto connect and status poll interval (default 1000 ms, 0 = off). Automatic address listens for Power Genius broadcasts on UDP port 9008 and connects to the first device found using its advertised IP and port (9008 if omitted). Discovery runs again after a disconnect and may select a different device. Broadcasts must reach the Node-RED host on the local network; use a manual address if discovery is unavailable or a specific device is required.
 - **power-genius-status**: emits one status property per node, or *all* as an object. The property is picked from a list, or typed (*other*) so that properties missing from the documentation can be used. Emits `msg.payload` (the value), `msg.topic` (the property name) and `msg.previous`. With `*`, `msg.payload` is the whole status object and `msg.topic` is `status`. By default it only emits when the value changes; an optional deadband suppresses small numeric changes. A start delay (default 1000 ms) holds back the first output after deploy so that downstream nodes, such as dashboard widgets, can initialize. Any input emits the last known value and refreshes from the device.
 - **power-genius-info**: emits the device info once after connecting, either as an object or as a single property. Any input re-reads and emits it.
 - **power-genius-control**: switches `operate` (standby / operate), selects the `antenna` (1-3, amplifiers with the antenna switch only), sets the `fanmode` (`STANDARD`, `CONTEST` or `BROADCAST`), or sends any command (`command`, the payload is the command) and outputs the reply as `msg.payload`. The action is fixed in the node, or taken from `msg.topic` when the node is set to `msg.topic`; a fixed action always wins. For `operate` the payload is `true`/`false`, `1`/`0` or `"on"`/`"off"`; anything else is rejected and nothing is sent.
@@ -93,7 +93,7 @@ The antenna numbers (assumed 1-3) have not been tried on an amplifier with the s
 
 Commands are sent as `C<seq>|<command>` terminated by a bare LF; the documentation says CR, but LF works.
 
-Not supported: authentication (`AUTH` in the banner, only outside the local network), UDP discovery, and the FLEX radio-side commands (`amplifier create`, `meter create`, `interlock create`, ...), which the amplifier sends to the radio, not to clients.
+Not supported: authentication (`AUTH` in the banner, only outside the local network), and the FLEX radio-side commands (`amplifier create`, `meter create`, `interlock create`, ...), which the amplifier sends to the radio, not to clients.
 
 ## Example
 

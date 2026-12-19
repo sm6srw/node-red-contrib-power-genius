@@ -1,4 +1,5 @@
 const Net = require("net");
+const Dgram = require("dgram");
 const EventEmitter = require("events");
 const { GeniusPGProtocol, parseKeyValues, parseBanner } = require("./GeniusPGProtocol");
 
@@ -23,6 +24,8 @@ module.exports = (RED) => {
             this.host = n.host;
             this.port = n.port;
             this.autoConnect = n.autoConnect || false;
+            this.autoDiscover = n.autoDiscover || false;
+            this._discovery = null;
             this.pollInterval = Math.max(parseInt(n.pollInterval, 10) || 0, 0);
             this.poller = null;
 
@@ -75,6 +78,7 @@ module.exports = (RED) => {
                 clearTimeout(this.timer);
                 this.autoConnect = false;
                 this.connected = false;
+                this._stopDiscovery();
                 this._detach();
                 this._stopPolling();
                 this.client.end();
@@ -188,9 +192,61 @@ module.exports = (RED) => {
         }
 
         connect() {
-            if (this.autoConnect && !this.connected && !this.client.connecting) {
-                this.client.connect(this.port, this.host);
+            if (this.autoConnect && !this.connected && !this.client.connecting && !this._discovery) {
+                if (this.autoDiscover) {
+                    this._startDiscovery();
+                } else {
+                    this.client.connect(this.port, this.host);
+                }
             }
+        }
+
+        _startDiscovery() {
+            const socket = Dgram.createSocket({ type: "udp4", reuseAddr: true });
+            const discovery = { socket, bound: false, stopped: false };
+            this._discovery = discovery;
+
+            socket.on("listening", () => {
+                discovery.bound = true;
+                if (discovery.stopped) socket.close();
+            });
+            socket.on("message", (message) => {
+                if (discovery.stopped) return;
+                const fields = message.toString("utf8").replace(/\0+$/, "").trim().split(/\s+/);
+                if (fields.shift() !== "PowerGeniusXL") return;
+                const properties = {};
+                for (const field of fields) {
+                    const separator = field.indexOf("=");
+                    if (separator > 0) properties[field.slice(0, separator)] = field.slice(separator + 1);
+                }
+                const portText = properties.port === undefined ? "9008" : properties.port;
+                const port = Number(portText);
+                if (!Net.isIPv4(properties.ip) || !/^\d+$/.test(portText) ||
+                    !Number.isInteger(port) || port < 1 || port > 65535) return;
+
+                this._stopDiscovery();
+                this.log(`Discovered Power Genius at ${properties.ip}:${port}.`);
+                this.client.connect(port, properties.ip);
+            });
+            socket.on("error", (err) => {
+                if (discovery.stopped) return;
+                this._stopDiscovery();
+                this.warn("Power Genius discovery failed: " + err.message);
+                if (this.autoConnect && this.updatesEventEmitter.listenerCount("closed") > 0) {
+                    clearTimeout(this.timer);
+                    this.timer = setTimeout(() => this.connect(), 5000);
+                }
+            });
+            this.log("Listening for Power Genius discovery broadcasts on UDP port 9008.");
+            socket.bind(9008);
+        }
+
+        _stopDiscovery() {
+            const discovery = this._discovery;
+            if (!discovery) return;
+            this._discovery = null;
+            discovery.stopped = true;
+            if (discovery.bound) discovery.socket.close();
         }
 
         // Ask the device for the current status and emit it.
